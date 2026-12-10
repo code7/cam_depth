@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CamDepth 测量终端
+Comment=双深度相机 A/B 面测量
+Exec=python3 /opt/camdepth/ui/main.py --mqtt-host 127.0.0.1
+Path=/opt/camdepth
+Terminal=false
+X-GNOME-Autostart-enabled=true

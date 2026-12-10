@@ -1,0 +1,13 @@
+# 设备端运行时依赖（树莓派）
+paho-mqtt>=2.0
+numpy
+opencv-python-headless
+pyserial
+Pillow
+
+# 相机 SDK 不在 PyPI，按厂商 wheel 安装：
+#   pip install vcamera_python-*-linux_aarch64.whl
+
+# 只在厂商 PC 上需要：
+# cryptography
+# nuitka

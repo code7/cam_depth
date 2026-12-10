@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.lic
+*.lic.bak
+*.lic.swapbak
+config/*.enc
+tests/tmp_*.enc
+dist/
+build/
+*.build/
+*.dist/
+
+# 私钥永远不要进仓库
+*_private.pem
+*.pem

@@ -1,0 +1,21 @@
+[Unit]
+Description=CamDepth depth measurement backend (camera + core + modbus)
+After=network-online.target mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/camdepth
+Environment=MQTT_HOST=127.0.0.1
+Environment=MQTT_PORT=1883
+Environment=CAM_DEPTH_LICENSE=/etc/camdepth/license.lic
+ExecStart=/opt/camdepth/camdepth-backend --config /opt/camdepth/config/cam_config.enc
+Restart=always
+RestartSec=3
+
+# 后端需要相机、串口和本地 MQTT；不开网络端口。
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
