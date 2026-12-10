@@ -47,6 +47,23 @@ def _env_float(name, default):
         return float(default)
 
 
+def _check_libusb(node):
+    """SDK 的 libtycam.so 会 dlopen libusb（USB3 Vision）。
+
+    缺少 ``libusb-1.0.so`` 时 SDK 只打一行英文日志，现场不好判断；
+    这里补一条中文提示。GigE 相机可能仍可用，所以只告警不阻止启动。
+    """
+    if vcam is None or not sys.platform.startswith("linux"):
+        return
+    try:
+        import ctypes
+        ctypes.CDLL("libusb-1.0.so")
+    except OSError:
+        node.log("warn", "缺少 libusb-1.0.so（主要影响 USB 相机枚举）："
+                         "sudo apt install libusb-1.0-0，并补 .so 软链；"
+                         "详见 docs/deploy_pi.md")
+
+
 # 现场相机约 1 FPS，且启动/重新开始采集后数秒才出首帧。
 # 阈值不能按高帧率相机设置，否则会在首帧到达前误判断流并反复重连。
 STALL_WARN_S = _env_float("CAMERA_STALL_WARN_S", 10.0)
@@ -1040,8 +1057,12 @@ class CameraService:
         node.subscribe(topics.CAMERA_REQ, self._on_request)
         node.subscribe(topics.CONFIG_CHANGED, self._on_config_changed)
         if vcam is not None and not simulate:
+            _check_libusb(node)
             try:
-                vcam.CameraUtils.Init(True)
+                status = vcam.CameraUtils.Init(True)
+                if (status is not None and hasattr(status, "IsSuccess")
+                        and not status.IsSuccess()):
+                    node.log("err", f"相机 SDK 初始化失败：{status}")
             except Exception as e:
                 node.log("err", f"相机 SDK 初始化失败：{e}")
         elif vcam is None and not simulate:

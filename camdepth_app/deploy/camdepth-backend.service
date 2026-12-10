@@ -9,7 +9,7 @@ WorkingDirectory=/opt/camdepth
 Environment=MQTT_HOST=127.0.0.1
 Environment=MQTT_PORT=1883
 Environment=CAM_DEPTH_LICENSE=/etc/camdepth/license.lic
-ExecStart=/opt/camdepth/camdepth-backend --config /opt/camdepth/config/cam_config.enc
+ExecStart=/opt/camdepth/backend/camdepth-backend --config /opt/camdepth/config/cam_config.enc
 Restart=always
 RestartSec=3
 

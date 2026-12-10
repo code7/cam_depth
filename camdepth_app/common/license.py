@@ -30,7 +30,7 @@ import json
 import os
 import time
 
-from . import machine_code
+from . import machine_code, paths
 from .public_key import RSA_E, RSA_N_HEX
 
 DEFAULT_FILE_NAME = "license.lic"
@@ -48,8 +48,7 @@ def default_path() -> str:
     env = os.environ.get("CAM_DEPTH_LICENSE")
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(root, DEFAULT_FILE_NAME)
+    return os.path.join(paths.bundle_root(), DEFAULT_FILE_NAME)
 
 
 def canonical_bytes(payload: dict) -> bytes:

@@ -1,0 +1,87 @@
+优化后的后端命令
+cd ~/camdepth_app
+export PYTHONPATH="$PWD"
+
+python3 -m nuitka \
+  --standalone \
+  --assume-yes-for-downloads \
+  --enable-plugin=anti-bloat \
+  --noinclude-custom-mode=numpy:bytecode \
+  --noinclude-custom-mode=cv2:bytecode \
+  --noinclude-custom-mode=paho:bytecode \
+  --noinclude-custom-mode=vcamera:bytecode \
+  --include-package=backend \
+  --include-package=core \
+  --include-package=common \
+  --include-module=cam_config \
+  --include-module=modbus_rtu \
+  --include-package=vcamera \
+  --include-package-data=vcamera \
+  --nofollow-import-to=tools \
+  --nofollow-import-to=tests \
+  --jobs=4 \
+  --output-dir=dist-backend \
+  --output-filename=camdepth-backend \
+  backend/main.py
+这样真正被 C 编译的只有：
+backend/*, core/*, common/*, cam_config, modbus_rtu
+numpy/cv2/paho/vcamera 的 Python 层变成 .pyc 字节码，.so 原样复制，编译时间会明显下降。
+优化后的 UI 命令
+cd ~/camdepth_app
+export PYTHONPATH="$PWD"
+
+python3 -m nuitka \
+  --onefile \
+  --assume-yes-for-downloads \
+  --enable-plugin=anti-bloat \
+  --enable-plugin=tk-inter \
+  --noinclude-custom-mode=numpy:bytecode \
+  --noinclude-custom-mode=cv2:bytecode \
+  --noinclude-custom-mode=paho:bytecode \
+  --noinclude-custom-mode=PIL:bytecode \
+  --include-module=common.topics \
+  --include-module=common.mqtt_node \
+  --include-module=cam_config \
+  --nofollow-import-to=backend \
+  --nofollow-import-to=core \
+  --nofollow-import-to=modbus_rtu \
+  --nofollow-import-to=vcamera \
+  --nofollow-import-to=tools \
+  --nofollow-import-to=tests \
+  --onefile-no-compression \
+  --onefile-tempdir-spec="{CACHE_DIR}/camdepth-ui-1.0.0" \
+  --jobs=4 \
+  --output-dir=dist-ui \
+  --output-filename=camdepth-ui \
+  ui/main.py
+两个额外提速点：
+- --onefile-no-compression：跳过最后的 zstd 压缩，单文件体积变大，但省几分钟；
+- tkinter 是标准库，本来就不编译，不用加参数。
+比参数更重要的两个提速点
+1. 不要每次删构建目录
+你现在（或旧脚本）大概率有：
+rm -rf build dist
+Nuitka 的增量编译状态在 main.build/（onefile 是 main.onefile-build/）。删了它，下次就是全量重编。
+建议：
+# 不要每次删
+# 只改代码时直接重新执行命令，Nuitka 会复用未变的模块
+# 需要彻底重建时才手动删
+这一条通常比任何参数都省时间。
+2. UI 根本不需要编译
+UI 是明文发布的，编译它纯粹是浪费：
+- 保持 ui/main.py 明文 + 依赖；
+- 或者只给 UI 用 PyInstaller（不生成 C，几分钟就能出单文件）。
+只有后端需要 Nuitka，因为只有它包含要保护的 core/。
+怎么确认真的只编译了你的代码
+构建时加：
+--show-modules --report=build-report.xml
+日志里应该看到：
+numpy ... [bytecode]
+cv2 ... [bytecode]
+core.measure ... [compiled]
+backend.camera ... [compiled]
+如果 numpy/cv2 仍显示 [compiled]，说明 --noinclude-custom-mode 没生效，检查插件是否启用。
+其他可选加速
+--jobs=4        # Pi 4B 4 核；内存不够改成 2
+--clang         # 编译 C 更快（需 sudo apt install clang）
+--lto=no        # 默认就是 no，别开 LTO

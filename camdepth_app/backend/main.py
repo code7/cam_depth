@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from common import machine_code, topics
+from common import machine_code, paths, topics
 from common.license import LicenseManager
 from common.mqtt_node import MqttNode
 
@@ -30,7 +30,7 @@ from backend.camera import CameraService
 from backend.config_service import ConfigService
 from backend.modbus import ModbusBridge
 
-DEFAULT_CONFIG = os.path.join(ROOT, "config", "cam_config.enc")
+DEFAULT_CONFIG = os.path.join(paths.bundle_root(), "config", "cam_config.enc")
 STATUS_PERIOD_S = 0.5
 
 

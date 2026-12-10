@@ -7,6 +7,8 @@ config/*.enc
 tests/tmp_*.enc
 dist/
 build/
+dist-backend/
+dist-ui/
 *.build/
 *.dist/
 

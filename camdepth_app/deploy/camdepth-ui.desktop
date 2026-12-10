@@ -2,7 +2,10 @@
 Type=Application
 Name=CamDepth 测量终端
 Comment=双深度相机 A/B 面测量
-Exec=python3 /opt/camdepth/ui/main.py --mqtt-host 127.0.0.1
+# 打包版（deploy/build_ui_pi.sh 的产物）：
+Exec=/opt/camdepth/ui/camdepth-ui --mqtt-host 127.0.0.1
+# 明文版（不打包 UI 时改用这一行，并注释掉上面一行）：
+# Exec=python3 /opt/camdepth/ui/main.py --mqtt-host 127.0.0.1
 Path=/opt/camdepth
 Terminal=false
 X-GNOME-Autostart-enabled=true

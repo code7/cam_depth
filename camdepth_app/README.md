@@ -23,7 +23,7 @@ camdepth_app/
 │   ├── public_key.py   厂商公钥（由 tools/make_keys.py 生成）
 │   ├── mqtt_node.py    MQTT 节点封装
 │   └── topics.py       主题定义
-├── ui/main.py          Tk 界面（明文发布）
+├── ui/main.py          Tk 界面（可明文运行，也可打成单文件）
 ├── tools/              仅厂商 PC 使用，不随设备发布
 │   ├── license_gui.py       ★ 图形化签发工具：连接 MQTT → 读机器码 → 生成 license.lic
 │   ├── license_tool.cmd     Windows 双击启动上面的 GUI
@@ -31,7 +31,12 @@ camdepth_app/
 │   ├── read_machine_code.py 命令行读取设备机器码（自动化用）
 │   ├── make_license.py      命令行签发 license.lic（自动化用）
 │   └── verify_license.py    命令行校验 license.lic
-├── deploy/             systemd / 自启动 / mosquitto 模板
+├── deploy/             构建与部署资产
+│   ├── build_pi.sh         后端 Nuitka 打包（只编译自己的代码）
+│   ├── build_ui_pi.sh      UI Nuitka 单文件打包
+│   ├── camdepth-backend.service
+│   ├── camdepth-ui.desktop
+│   └── mosquitto-camdepth.conf
 ├── docs/deploy_pi.md   树莓派部署与打包说明
 └── tests/              单元测试与手工联调脚本
 ```
@@ -82,7 +87,8 @@ Modbus 40001=3，界面显示“设备未就绪，请联系供应商”。
 
 - 私钥只在厂商 PC，设备镜像里只有公钥，破解者无法伪造 license。
 - 授权判断只发生在后端本地；MQTT 上的 `license/state` 仅用于显示。
-- `core/` 与后端一起用 Nuitka 打包发布；`ui/` 明文发布。
+- `core/` 与后端一起用 Nuitka 打包发布；`ui/` 可明文运行，也可用
+  `deploy/build_ui_pi.sh` 打成单文件（单文件里不含 `core/`）。
 - 配置文件仍然使用原有加密格式（PBKDF2 + encrypt-then-HMAC）；
   未授权时相机序列号列表为空，配置保持锁定（fail closed）。
 - 机器码（Pi Serial、MAC、相机序列号）不保密，通过 `system/req`
@@ -112,6 +118,22 @@ Modbus 40001=3，界面显示“设备未就绪，请联系供应商”。
 python -m unittest discover -s tests -v
 python tests/manual_hotswap.py      # 需先启动后端 + mosquitto
 ```
+
+## 发布打包（在树莓派上）
+
+```bash
+# 后端：standalone 文件夹，只编译 backend/core/common 等自有代码
+bash deploy/build_pi.sh
+# 产物：dist-backend/main.dist/camdepth-backend
+
+# 界面：单文件（可选；UI_COMPRESS=1 体积更小、构建更慢）
+bash deploy/build_ui_pi.sh
+# 产物：dist-ui/camdepth-ui
+```
+
+标准库和第三方纯 Python 包以字节码打包，不参与 C 编译；
+Nuitka 的增量缓存保留在 `dist-backend/main.build/`，日常改代码不必 `CLEAN=1`。
+完整说明见 `docs/deploy_pi.md`。
 
 ## 文档
 
