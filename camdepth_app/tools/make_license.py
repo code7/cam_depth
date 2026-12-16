@@ -18,7 +18,6 @@
 
 import argparse
 import base64
-import datetime
 import json
 import os
 import sys
@@ -64,9 +63,6 @@ def main():
     parser.add_argument("--camera", action="append", default=[],
                         help="覆盖/追加相机序列号，可重复")
     parser.add_argument("--unit", default="CUSTOMER-001", help="客户/整机编号")
-    parser.add_argument("--issued", default=datetime.date.today().isoformat())
-    parser.add_argument("--expires", default=None,
-                        help="可选，YYYY-MM-DD；不填=永久")
     parser.add_argument("--features", default="measure,modbus",
                         help="逗号分隔，默认 measure,modbus")
     parser.add_argument("--key", default=str(DEFAULT_KEY),
@@ -85,20 +81,22 @@ def main():
     cameras = [str(c).strip().lower() for c in cameras if str(c).strip()]
     if not pi:
         raise SystemExit("机器码里没有 pi_serial，无法签发（可用 --pi 指定）")
+    if pi == "*" and not args.dev:
+        raise SystemExit(
+            "正式签发不允许 pi=*（通配授权）；只有 --dev 开发模式可以这样签。\n"
+            "请用 --machine 或 --pi 指定真实的树莓派 Serial。")
     if not cameras:
         raise SystemExit("机器码里没有相机序列号，无法签发（可用 --camera 指定）")
 
     features = [x.strip() for x in args.features.split(",") if x.strip()]
+    # 授权永久有效，不写任何日期字段，避免依赖树莓派的系统时间。
     payload = {
         "v": 1,
         "pi": pi,
         "cameras": sorted(set(cameras)),
         "unit": args.unit,
-        "issued": args.issued,
         "features": features,
     }
-    if args.expires:
-        payload["expires"] = args.expires
 
     key_path = Path(args.key).expanduser()
     if not key_path.exists():

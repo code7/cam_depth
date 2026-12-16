@@ -28,20 +28,21 @@ class ParseTest(unittest.TestCase):
 
     def test_build_payload(self):
         payload = license_gui.build_payload(
-            "ABCD", ["SIM2", "sim1", "SIM1"], " U1 ", "2026-12-10",
-            None, ["measure"])
+            "ABCD", ["SIM2", "sim1", "SIM1"], " U1 ", ["measure"])
         self.assertEqual(payload["pi"], "abcd")
         self.assertEqual(payload["cameras"], ["sim1", "sim2"])
         self.assertEqual(payload["unit"], "U1")
+        self.assertEqual(payload["features"], ["measure"])
         self.assertNotIn("expires", payload)
+        self.assertNotIn("issued", payload)
 
 
 @unittest.skipUnless(KEY.exists(), "需要 tools/make_keys.py 生成的私钥")
 class SignTest(unittest.TestCase):
     def test_sign_and_verify(self):
         payload = license_gui.build_payload(
-            "10000000deadbeef", ["sim1", "sim2"], "T", "2026-12-10",
-            None, ["measure", "modbus"])
+            "10000000deadbeef", ["sim1", "sim2"], "T",
+            ["measure", "modbus"])
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "license.lic"
             license_gui.sign_license(payload, KEY, out)
@@ -61,7 +62,7 @@ class SignTest(unittest.TestCase):
 
     def test_tamper_detected(self):
         payload = license_gui.build_payload(
-            "1000", ["sim1"], "T", "2026-12-10", None, ["measure"])
+            "1000", ["sim1"], "T", ["measure"])
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "license.lic"
             license_gui.sign_license(payload, KEY, out)

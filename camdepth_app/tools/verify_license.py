@@ -31,11 +31,12 @@ def main():
     pi = args.pi
     if pi is None and not args.camera:
         # 直接在当前机器上验证：未指定就按真实 Pi Serial + 不校验相机
-        lic = LicenseManager(args.path)
+        # 这是厂商校验工具，允许校验 pi="*" 的开发 license。
+        lic = LicenseManager(args.path, allow_wildcard=True)
         print(json.dumps(lic.snapshot(), ensure_ascii=False, indent=2))
         return
 
-    lic = LicenseManager(args.path, pi=pi or "")
+    lic = LicenseManager(args.path, pi=pi or "", allow_wildcard=True)
     lic.bind_cameras(args.camera)
     print(json.dumps(lic.snapshot(), ensure_ascii=False, indent=2))
 

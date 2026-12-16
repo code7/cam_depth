@@ -16,6 +16,8 @@ import platform
 import re
 import uuid
 
+from . import paths
+
 
 def normalize_serial(value) -> str:
     return str(value or "").strip().lower()
@@ -28,7 +30,9 @@ def pi_serial() -> str:
     出厂签发的正式 license 不要使用 ``pi: "*"``。
     """
     override = os.environ.get("CAM_DEPTH_PI_SERIAL")
-    if override:
+    # 只有源码/开发运行允许覆盖；打包后的正式程序忽略该变量。
+    # 否则拷贝者只要在启动脚本里写上 license 中明文的 pi 值，就能绕过设备绑定。
+    if override and not paths.is_compiled():
         return normalize_serial(override)
 
     cpuinfo = "/proc/cpuinfo"

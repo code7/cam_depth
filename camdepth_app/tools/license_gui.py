@@ -65,20 +65,16 @@ def parse_cameras(text):
     return out
 
 
-def build_payload(pi, cameras, unit, issued, expires=None,
-                  features=("measure", "modbus")):
-    payload = {
+def build_payload(pi, cameras, unit, features=("measure", "modbus")):
+    # 授权永久有效，不写任何日期字段，避免依赖树莓派的系统时间。
+    return {
         "v": 1,
         "pi": str(pi or "").strip().lower(),
         "cameras": sorted(set(str(c).strip().lower()
                               for c in cameras if str(c).strip())),
         "unit": str(unit or "").strip(),
-        "issued": str(issued or "").strip(),
         "features": [str(f).strip() for f in features if str(f).strip()],
     }
-    if expires:
-        payload["expires"] = str(expires).strip()
-    return payload
 
 
 def sign_license(payload, key_path, out_path):
@@ -103,7 +99,8 @@ def sign_license(payload, key_path, out_path):
 
 def verify_license(path, pi, cameras):
     """用设备端同一套逻辑自检生成的 license。"""
-    lic = LicenseManager(path, pi="DEV-PC" if pi == "*" else pi)
+    lic = LicenseManager(path, pi="DEV-PC" if pi == "*" else pi,
+                         allow_wildcard=(pi == "*"))
     lic.bind_cameras(cameras)
     return lic.snapshot()
 
@@ -213,20 +210,9 @@ class LicenseTool:
         ttk.Entry(box, textvariable=self.var_unit).grid(
             row=0, column=1, sticky="ew", **pad)
 
-        ttk.Label(box, text="签发日期").grid(row=0, column=2, sticky="w")
-        self.var_issued = tk.StringVar(value=datetime.date.today().isoformat())
-        ttk.Entry(box, textvariable=self.var_issued, width=14).grid(
-            row=0, column=3, sticky="w", **pad)
-
-        ttk.Label(box, text="有效期（留空=永久）").grid(
-            row=1, column=0, sticky="w")
-        self.var_expires = tk.StringVar()
-        ttk.Entry(box, textvariable=self.var_expires, width=14).grid(
-            row=1, column=1, sticky="w", **pad)
-
-        ttk.Label(box, text="功能").grid(row=1, column=2, sticky="w")
+        ttk.Label(box, text="功能").grid(row=0, column=2, sticky="w")
         feats = ttk.Frame(box)
-        feats.grid(row=1, column=3, sticky="w")
+        feats.grid(row=0, column=3, sticky="w")
         self.var_feat_measure = tk.BooleanVar(value=True)
         self.var_feat_modbus = tk.BooleanVar(value=True)
         ttk.Checkbutton(feats, text="measure", variable=self.var_feat_measure,
@@ -234,19 +220,19 @@ class LicenseTool:
         ttk.Checkbutton(feats, text="modbus", variable=self.var_feat_modbus).pack(
             side="left", padx=8)
 
-        ttk.Label(box, text="私钥").grid(row=2, column=0, sticky="w")
+        ttk.Label(box, text="私钥").grid(row=1, column=0, sticky="w")
         self.var_key = tk.StringVar(value=str(DEFAULT_KEY))
         ttk.Entry(box, textvariable=self.var_key).grid(
-            row=2, column=1, columnspan=2, sticky="ew", **pad)
+            row=1, column=1, columnspan=2, sticky="ew", **pad)
         ttk.Button(box, text="选择…", command=self._pick_key).grid(
-            row=2, column=3, sticky="w", **pad)
+            row=1, column=3, sticky="w", **pad)
 
-        ttk.Label(box, text="输出文件").grid(row=3, column=0, sticky="w")
+        ttk.Label(box, text="输出文件").grid(row=2, column=0, sticky="w")
         self.var_out = tk.StringVar(value=str(Path.cwd() / "license.lic"))
         ttk.Entry(box, textvariable=self.var_out).grid(
-            row=3, column=1, columnspan=2, sticky="ew", **pad)
+            row=2, column=1, columnspan=2, sticky="ew", **pad)
         ttk.Button(box, text="另存为…", command=self._pick_out).grid(
-            row=3, column=3, sticky="w", **pad)
+            row=2, column=3, sticky="w", **pad)
 
         self.btn_gen = ttk.Button(outer, text="生成 license.lic",
                                   command=self._generate)
@@ -465,18 +451,6 @@ class LicenseTool:
                                  parent=self.root)
             return
 
-        issued = self.var_issued.get().strip()
-        expires = self.var_expires.get().strip() or None
-        try:
-            datetime.date.fromisoformat(issued)
-            if expires:
-                datetime.date.fromisoformat(expires)
-        except ValueError:
-            messagebox.showerror("日期格式错误",
-                                 "日期应为 YYYY-MM-DD，例如 2026-12-10。",
-                                 parent=self.root)
-            return
-
         features = ["measure"]
         if self.var_feat_modbus.get():
             features.append("modbus")
@@ -498,7 +472,7 @@ class LicenseTool:
                                        parent=self.root):
                 return
 
-        payload = build_payload(pi, cams, unit, issued, expires, features)
+        payload = build_payload(pi, cams, unit, features)
         self.btn_gen.configure(state="disabled")
         self.log(f"签发中：Pi={pi}，相机={', '.join(sorted(payload['cameras']))}")
 
@@ -522,8 +496,7 @@ class LicenseTool:
                     f"license 已生成：\n{out}\n\n"
                     f"客户/整机：{unit}\n"
                     f"Pi Serial：{pi}\n"
-                    f"相机：{', '.join(payload['cameras'])}\n"
-                    + ("有效期：永久" if not expires else f"有效期：{expires}"),
+                    f"相机：{', '.join(payload['cameras'])}",
                     parent=self.root)
             else:
                 self.log(f"自检未通过：{state.get('reason')}")

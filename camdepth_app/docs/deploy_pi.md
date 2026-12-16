@@ -224,7 +224,8 @@ install -Dm644 deploy/camdepth-ui.desktop ~/.config/autostart/camdepth-ui.deskto
    `tools/license_tool.cmd`）：连接设备 MQTT → 读取机器码 → 生成 license。
    批量/脚本场景仍可用 `tools/read_machine_code.py` + `tools/make_license.py`。
 2. 覆盖设备上的 `license.lic`，无需重启：后端会在下一次运算前检测
-   mtime/size 变化并重新验签；界面状态最多延迟一个轮询周期。
+   文件变化（mtime/size/ctime/inode）并重新验签；界面状态最多延迟一个轮询周期。
+   授权永久有效、不依赖系统时间，树莓派没接 RTC 或时间不准也不影响校验。
 
 换相机后必须重新签发（license 绑定相机序列号）。
 

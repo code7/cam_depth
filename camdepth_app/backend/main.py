@@ -95,12 +95,9 @@ class SystemService:
             "online": True,
             "authorized": bool(state.get("valid")),
             "reason": state.get("public_reason") or "",
-            "detail": state.get("reason") or "",
             "pi_serial": state.get("pi") or "",
             "cameras": list(state.get("cameras") or []),
             "unit": state.get("unit") or "",
-            "issued": state.get("issued") or "",
-            "expires": state.get("expires"),
             "ts": time.time(),
             "version": state.get("version"),
         }
@@ -168,7 +165,8 @@ def main():
                            "ts": time.time()}, qos=1, retain=True)
 
     license_path = args.license or None
-    lic = LicenseManager(license_path)
+    # 通配 pi="*" 仅模拟模式允许；正式设备必须绑定真实 Pi Serial。
+    lic = LicenseManager(license_path, allow_wildcard=args.simulate)
     node_sys.log("info", f"授权文件：{lic.path}")
     if lic.valid:
         node_sys.log("ok", f"授权有效：{lic.state.get('unit') or '-'}")

@@ -25,7 +25,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import cam_config as cfgmod
-from common import topics
+from common import machine_code, topics
 from core import measure as core_measure
 from core.gate import LicenseError, MeasureGate
 
@@ -1214,7 +1214,11 @@ class CameraService:
 
     def _assign_panels(self, rebind=False):
         with self._lock:
-            names = list(self.serials)
+            # 只有 license 绑定的相机才能参与面板分配和测量；
+            # 现场多插的未授权相机不会被分到窗口（序列号统一小写比较）。
+            licensed = set(self.license.camera_serials)
+            names = [s for s in self.serials
+                     if machine_code.normalize_serial(s) in licensed]
             assigned = {}
             claimed = set()
             for serial, cfg in self.configs.items():
@@ -1542,8 +1546,17 @@ class CameraService:
                         raise RuntimeError(f"{worker.panel} 面采集已停止")
             time.sleep(0.005)
 
+    def _require_licensed_workers(self):
+        """测量/校准前再确认一次：参与运算的相机必须在授权列表内。"""
+        licensed = set(self.license.camera_serials)
+        for worker in self.workers:
+            serial = machine_code.normalize_serial(worker.serial)
+            if not serial or serial not in licensed:
+                raise LicenseError("当前相机不在授权范围内")
+
     def _do_measure(self, req):
         self.core.require()
+        self._require_licensed_workers()
         if not self.config.usable:
             raise RuntimeError("配置文件损坏，测量已锁定")
         timeout = float(req.get("timeout_s") or
@@ -1602,6 +1615,7 @@ class CameraService:
 
     def _do_calibrate(self, req):
         self.core.require()
+        self._require_licensed_workers()
         if not self.config.usable:
             raise RuntimeError("配置文件损坏，测量已锁定")
         persist = bool(req.get("persist", False))

@@ -45,16 +45,44 @@ class LicenseTest(unittest.TestCase):
 
     def test_valid_and_bind(self):
         payload = {"v": 1, "pi": "*", "cameras": ["cam1", "cam2"],
-                   "unit": "T", "issued": "2026-01-01",
-                   "features": ["measure"]}
+                   "unit": "T", "features": ["measure"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "license.lic")
+            self.write(path, self.sign(payload))
+            lic = LicenseManager(path, pi="1000", allow_wildcard=True)
+            self.assertFalse(lic.valid)          # 还没扫描到相机
+            lic.bind_cameras(["CAM1", "CAM2"])
+            self.assertTrue(lic.valid)
+            self.assertEqual(lic.camera_serials, ("cam1", "cam2"))
+            lic.require()                        # 不抛异常
+
+    def test_wildcard_requires_explicit_allow(self):
+        payload = {"v": 1, "pi": "*", "cameras": ["cam1"],
+                   "unit": "T", "features": ["measure"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "license.lic")
+            self.write(path, self.sign(payload))
+            denied = LicenseManager(path, pi="1000")
+            denied.bind_cameras(["cam1"])
+            self.assertFalse(denied.valid)
+            self.assertFalse(denied.state["pi_ok"])
+            self.assertEqual(denied.camera_serials, ())
+            allowed = LicenseManager(path, pi="1000", allow_wildcard=True)
+            allowed.bind_cameras(["cam1"])
+            self.assertTrue(allowed.valid)
+
+    def test_dates_ignored_permanent(self):
+        """授权不依赖系统时间：带过期/签发日期的旧 license 也按永久处理。"""
+        payload = {"v": 1, "pi": "1000", "cameras": ["cam1"], "unit": "T",
+                   "issued": "2020-01-01", "features": ["measure"],
+                   "expires": "2020-12-31"}
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "license.lic")
             self.write(path, self.sign(payload))
             lic = LicenseManager(path, pi="1000")
-            self.assertFalse(lic.valid)          # 还没扫描到相机
-            lic.bind_cameras(["CAM1", "CAM2"])
-            self.assertTrue(lic.valid)
-            lic.require()                        # 不抛异常
+            lic.bind_cameras(["cam1"])
+            self.assertTrue(lic.valid, lic.reason)
+            lic.require()
 
     def test_wrong_pi(self):
         payload = {"v": 1, "pi": "1000", "cameras": ["cam1"],
@@ -65,6 +93,7 @@ class LicenseTest(unittest.TestCase):
             lic = LicenseManager(path, pi="9999")
             lic.bind_cameras(["cam1"])
             self.assertFalse(lic.valid)
+            self.assertEqual(lic.camera_serials, ())
             with self.assertRaises(Exception):
                 lic.require()
 
@@ -77,6 +106,7 @@ class LicenseTest(unittest.TestCase):
             lic = LicenseManager(path, pi="1000")
             lic.bind_cameras(["cam2"])
             self.assertFalse(lic.valid)
+            self.assertEqual(lic.camera_serials, ())
 
     def test_tamper(self):
         payload = {"v": 1, "pi": "1000", "cameras": ["cam1"],
