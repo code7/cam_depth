@@ -337,15 +337,27 @@ class CameraPanel:
 
 
 class App:
-    def __init__(self, root, mqtt_host="127.0.0.1", mqtt_port=1883, smoke=0):
+    def __init__(self, root, mqtt_host="127.0.0.1", mqtt_port=1883, smoke=0,
+                 kiosk=False):
         self.root = root
         self.closed = False
         self.smoke = smoke
+        self.kiosk = bool(kiosk)
         self.root.title("双深度相机 A/B 面测量（测量终端）")
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        w, h = min(1320, sw - 60), min(900, sh - 80)
-        root.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
-        root.minsize(1000, 650)
+        if self.kiosk:
+            # 开机直显：无边框铺满整屏，并隐藏鼠标指针。
+            # 无窗口管理器的 startx 直启与 labwc(XWayland) 下都适用。
+            root.overrideredirect(True)
+            root.geometry(f"{sw}x{sh}+0+0")
+            try:
+                root.config(cursor="none")
+            except tk.TclError:
+                pass
+        else:
+            w, h = min(1320, sw - 60), min(900, sh - 80)
+            root.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
+            root.minsize(1000, 650)
 
         self.node = MqttNode("ui", mqtt_host, mqtt_port)
         self.display_interval_ms = DISPLAY_INTERVAL_MS
@@ -1498,9 +1510,12 @@ def main():
                         default=int(os.environ.get("MQTT_PORT", "1883")))
     parser.add_argument("--smoke", type=float, default=0.0,
                         help="启动 N 秒后自动关闭（冒烟测试用）")
+    parser.add_argument("--kiosk", action="store_true",
+                        help="全屏无边框模式（开机直显 / 不进入桌面）")
     args = parser.parse_args()
     root = tk.Tk()
-    app = App(root, args.mqtt_host, args.mqtt_port, smoke=args.smoke)
+    app = App(root, args.mqtt_host, args.mqtt_port, smoke=args.smoke,
+              kiosk=args.kiosk)
     root.mainloop()
     return app
 

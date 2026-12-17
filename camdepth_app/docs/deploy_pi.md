@@ -150,6 +150,57 @@ sudo cp -a dist-backend/main.dist/. /opt/camdepth/backend/
 sudo systemctl restart camdepth-backend
 ```
 
+## 4.1 备选：Cython 编译后端（不用 Nuitka）
+
+思路：只用 Cython 把自有代码编译成原生扩展（`.so`），第三方库仍由 venv 提供。
+
+```bash
+# 在构建用的 venv 里（与运行设备同 Python 版本/镜像）
+pip install cython setuptools
+pip install -r requirements.txt
+pip install /path/to/vcamera_python-*-linux_aarch64.whl
+
+# 系统需要 C 编译器（若未装）
+sudo apt install -y build-essential python3-dev
+
+bash deploy/build_cython.sh
+# 产物：dist-backend/
+#   backend/*.so  core/*.so  common/*.so  cam_config.*.so  modbus_rtu.*.so
+#   backend/__init__.py  core/__init__.py  common/__init__.py
+#   run_backend.py
+```
+
+可调环境变量：`JOBS=2`（降低并行编译数）、`STRIP=0`（不裁剪符号表）、
+`OUT=/path`（改输出目录）、`KEEP=1`（保留 `build-cython/` 便于排查）。
+构建会检查产物里不残留 `.py` 源码（`__init__.py` 与启动器除外）。
+
+部署（venv 放在 `/opt/camdepth/venv`）：
+
+```bash
+sudo install -d /opt/camdepth/backend
+sudo cp -a dist-backend/. /opt/camdepth/backend/
+sudo cp deploy/camdepth-backend-cython.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl restart camdepth-backend
+```
+
+`camdepth-backend-cython.service` 的启动命令是：
+
+```ini
+ExecStart=/opt/camdepth/venv/bin/python /opt/camdepth/backend/run_backend.py --config /opt/camdepth/config/cam_config.enc
+```
+
+注意点：
+
+- `.so` 绑定 **Python 版本 + 架构**（如 `cp313-aarch64`），换 Python 版本必须重编；
+  构建机的 Python 版本、系统镜像要和设备一致。
+- `common/paths.py` 的 `is_compiled()` 会把 `.so` 识别为打包模式：默认配置/授权
+  路径按启动入口所在目录计算（即 `/opt/camdepth/backend/`），因此生产环境仍按
+  systemd 里的 `--config` 与 `CAM_DEPTH_LICENSE` 显式指定最稳妥。
+- Cython 保护强度属“中等”：没有 `.pyc`、源码变成原生二进制，但常量/字符串
+  仍可被提取；需要更强保护时可把 `core/` 单独改用 PyArmor Pro BCC（二选一，
+  不要对同一模块重复处理）。
+
 ## 5. 打包界面（可选，单文件）
 
 界面不含 `core/`，只通过 MQTT 和后端通信。打包只是为了设备端不依赖 Python 环境。
@@ -203,20 +254,80 @@ journalctl -u camdepth-backend -f
 - `Restart=always`
 - 工作目录 `/opt/camdepth`
 
-## 7. 界面自启动
+## 7. 界面开机直显（Kiosk，不进入桌面）
 
-桌面会话（LXDE/Wayfire 等）下把 `deploy/camdepth-ui.desktop` 放到
-`~/.config/autostart/`：
+当前 Raspberry Pi OS（Debian 13 / Trixie 桌面）默认是 **Wayland + labwc** 会话并自动
+登录到桌面。Tk 界面本质是 X11 程序（在 Wayland 会话里经 XWayland 运行）。下面两种
+方式任选，推荐方案 A：启动最快、资源最省、真正不进入桌面。
+
+### 方案 A（推荐）：Console Autologin + startx 只跑 UI
+
+不启动 labwc/桌面面板，tty1 自动登录后直接用 Xorg 拉起 Tk 全屏界面。
 
 ```bash
-install -Dm644 deploy/camdepth-ui.desktop ~/.config/autostart/camdepth-ui.desktop
+# 1) 确认 X11 启动组件（桌面镜像一般已自带）
+sudo apt install -y xserver-xorg xinit x11-xserver-utils
+
+# 2) 中文字体（否则中文可能显示成方块）
+sudo apt install -y fonts-noto-cjk
+
+# 3) 部署启动脚本
+sudo install -Dm755 deploy/start-ui-kiosk.sh /opt/camdepth/ui/start-ui-kiosk.sh
+#    默认用 /opt/camdepth/venv/bin/python /opt/camdepth/ui/main.py；
+#    如果 UI 是打包版（Nuitka/PyInstaller），把脚本最后一行改成：
+#    exec /opt/camdepth/ui/camdepth-ui --kiosk --mqtt-host 127.0.0.1
+
+# 4) 切到文本控制台自动登录
+sudo raspi-config
+#    System Options → Boot / Auto Login → Console Autologin（文本控制台自动登录）
 ```
 
-文件里默认是打包版的 `Exec=/opt/camdepth/ui/camdepth-ui`；
-如果 UI 用明文运行，改成 `Exec=python3 /opt/camdepth/ui/main.py`。
+在 `pi` 用户下配置自动启动（`~/.xinitrc` 与 `~/.bash_profile`）：
 
-如果现场是 kiosk 模式，也可以由 systemd + `xinit` 启动，或在
-`/etc/xdg/autostart/` 放同一文件。
+```bash
+cat > ~/.xinitrc <<'EOF'
+#!/bin/sh
+exec /opt/camdepth/ui/start-ui-kiosk.sh
+EOF
+chmod +x ~/.xinitrc
+
+cat >> ~/.bash_profile <<'EOF'
+if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+  exec startx -- -nocursor
+fi
+EOF
+```
+
+`--kiosk` 模式会 `overrideredirect(True)` 铺满整屏并隐藏鼠标指针；因为不启动窗口
+管理器，全屏不依赖 WM 的 EWMH 提示。UI 退出后 tty1 会自动重新登录并再次拉起界面
+（天然的重启恢复）。临时维护可 SSH 登录后 `pkill -f ui/main.py`，或临时注释
+`~/.bash_profile` 里的 `startx` 行。
+
+### 方案 B：保留 labwc 会话，autostart 全屏启动
+
+仍自动登录桌面会话，但不显示桌面窗口，直接把 UI 拉满全屏：
+
+```bash
+mkdir -p ~/.config/labwc
+cat >> ~/.config/labwc/autostart <<'EOF'
+/opt/camdepth/ui/start-ui-kiosk.sh &
+EOF
+```
+
+如果面板/桌面图标仍然出现：查看 `/etc/xdg/labwc/autostart`（以及
+`~/.config/labwc/autostart`）里启动面板和桌面管理器的行并注释掉（不同镜像里
+进程名可能是 `lxpanel-pi`、`wf-panel-pi`、`pcmanfm-pi` 等），或在启动脚本前
+`pkill` 对应进程。Tk 在 Wayland 下经 XWayland 运行，如遇焦点/全屏异常，改用
+方案 A 更稳。
+
+### 普通桌面模式（调试/开发用）
+
+`deploy/camdepth-ui.desktop` 仍可放到 `~/.config/autostart/` 作为普通自启动，
+文件里默认是打包版 `Exec=/opt/camdepth/ui/camdepth-ui`；明文版改成
+`Exec=python3 /opt/camdepth/ui/main.py`。
+
+> 后端始终由 `camdepth-backend.service` 独立管理，UI 只通过本机 MQTT
+> （127.0.0.1）与后端通信，两者启动方式互不影响。
 
 ## 8. 换 license / 返修
 

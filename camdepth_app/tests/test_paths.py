@@ -28,6 +28,16 @@ class BundleRootTest(unittest.TestCase):
         result = paths.bundle_root(compiled=True, argv0="")
         self.assertTrue(os.path.isabs(result))
 
+    def test_cython_extension_detected_as_compiled(self):
+        so = "/opt/camdepth/backend/common/paths.cpython-313-aarch64-linux-gnu.so"
+        pyd = r"C:\camdepth\backend\common\paths.cp313-win_amd64.pyd"
+        self.assertTrue(paths.is_compiled(module_file=so))
+        self.assertTrue(paths.is_compiled(module_file=pyd))
+        self.assertFalse(
+            paths.is_compiled(module_file=os.path.join(ROOT, "common", "paths.py")))
+        # 源码运行时默认就是源码模式
+        self.assertFalse(paths.is_compiled())
+
 
 if __name__ == "__main__":
     unittest.main()

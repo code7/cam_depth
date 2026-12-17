@@ -33,8 +33,11 @@ camdepth_app/
 │   └── verify_license.py    命令行校验 license.lic
 ├── deploy/             构建与部署资产
 │   ├── build_pi.sh         后端 Nuitka 打包（只编译自己的代码）
+│   ├── build_cython.sh     后端 Cython 打包（不用 Nuitka 的备选方案）
 │   ├── build_ui_pi.sh      UI Nuitka 单文件打包
 │   ├── camdepth-backend.service
+│   ├── camdepth-backend-cython.service
+│   ├── start-ui-kiosk.sh    UI 开机直显（--kiosk）启动脚本
 │   ├── camdepth-ui.desktop
 │   └── mosquitto-camdepth.conf
 ├── docs/deploy_pi.md   树莓派部署与打包说明
@@ -138,6 +141,21 @@ bash deploy/build_ui_pi.sh
 标准库和第三方纯 Python 包以字节码打包，不参与 C 编译；
 Nuitka 的增量缓存保留在 `dist-backend/main.build/`，日常改代码不必 `CLEAN=1`。
 完整说明见 `docs/deploy_pi.md`。
+
+### 备选：后端 Cython 方案（不用 Nuitka）
+
+在装好依赖的 venv 里执行（需要 `gcc`、`python3-dev`、`pip install cython setuptools`）：
+
+```bash
+bash deploy/build_cython.sh
+# 产物：dist-backend/  （15 个 .so + 各包 __init__.py + run_backend.py）
+```
+
+只编译 `backend/`、`core/`、`common/`、`cam_config.py`、`modbus_rtu.py`，
+numpy/cv2/paho/serial/vcamera 继续由 venv 提供；部署后 systemd 用
+`deploy/camdepth-backend-cython.service`（`venv/bin/python run_backend.py ...`）。
+`common/paths.py` 的 `is_compiled()` 已能识别 `.so` 扩展，Pi 绑定与环境变量
+覆盖规则在 Cython 打包版下与 Nuitka 版一致。
 
 ## 文档
 
